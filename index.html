@@ -375,6 +375,7 @@ function ordered(v,grp,mode,rev){
 const isPPV=g=>/pay.?per.?view|\bppvs?\b/i.test(g||'');
 const tabOf=it=>!it.group?'Other':isPPV(it.group)?'PPVs':it.group;
 const subLabel=g=>String(g).replace(/\s*(pay.?per.?views?|ppvs?)\s*/ig,' ').replace(/\s+/g,' ').trim()||g;
+const brandOf=g=>subLabel(g).replace(/^VHS\s+/i,'').replace(/\s+(19|20)\d\d$/,'').trim()||g;
 const yearOf=it=>it.h&&it.h.date!=null?String(new Date(it.h.date).getUTCFullYear()):'Undated';
 const uiOf=v=>v._ui||(v._ui=Object.assign({tab:'',sub:'',year:null},store.get('ivs:ui:'+ckey(v.p),{}),{year:null}));
 function saveUi(v){const u=uiOf(v);store.set('ivs:ui:'+ckey(v.p),{tab:u.tab,sub:u.sub})}
@@ -382,7 +383,7 @@ function series(v){
   for(const it of v.items)it.h=it.h||hints(it.raw);
   const u=uiOf(v),isView=v===view;
   const mode=isView?$('sort').value:'smart',rev=isView&&$('rev').getAttribute('aria-pressed')==='true';
-  const list=v.items.filter(i=>v.kind!=='account'||((!u.tab||tabOf(i)===u.tab)&&(!u.sub||i.group===u.sub))).sort(cmp(mode));
+  const list=v.items.filter(i=>v.kind!=='account'||((!u.tab||tabOf(i)===u.tab)&&(!u.sub||brandOf(i.group)===u.sub))).sort(cmp(mode));
   if(rev)list.reverse();list.forEach((it,i)=>it.n=i+1);return list;
 }
 const viewOrder=series;
@@ -416,9 +417,9 @@ function render(){
     if(u.tab&&!tabs.has(u.tab))u.tab='';
     $('tabs').innerHTML=(names.length>1?[['','All',v.items.length]]:[]).concat(names.map(n=>[n,n,tabs.get(n)]))
       .map(([k,l,c])=>`<button type="button" role="tab" data-tab="${esc(k)}" aria-selected="${u.tab===k}">${esc(l)}<small>${c}</small></button>`).join('');
-    const subs=[...new Set(v.items.filter(i=>u.tab&&tabOf(i)===u.tab).map(i=>i.group))].sort(coll.compare);
+    const subs=[...new Set(v.items.filter(i=>u.tab&&tabOf(i)===u.tab).map(i=>brandOf(i.group)))].sort(coll.compare);
     if(u.sub&&!subs.includes(u.sub))u.sub='';
-    $('subs').innerHTML=subs.length>1?[['','All']].concat(subs.map(g=>[g,subLabel(g)])).map(([k,l])=>`<button type="button" data-sub="${esc(k)}" aria-pressed="${u.sub===k}">${esc(l)}</button>`).join(''):'';
+    $('subs').innerHTML=subs.length>1?[['','All']].concat(subs.map(g=>[g,g])).map(([k,l])=>`<button type="button" data-sub="${esc(k)}" aria-pressed="${u.sub===k}">${esc(l)}</button>`).join(''):'';
   }
   const grp=u.sub||u.tab;
   const all=series(v);
@@ -428,7 +429,10 @@ function render(){
   for(const it of all){const y=yearOf(it);if(!ym.has(y)){ym.set(y,{n:0,d:0});yrs.push(y)}const o=ym.get(y);o.n++;if(isDone(v,it,w))o.d++}
   const useYears=acct&&yrs.length>1;
   if(useYears&&u.year===null)u.year=next?yearOf(next):'all';
-  if(useYears&&u.year!=='all'&&!ym.has(u.year))u.year='all';
+  if(useYears&&u.year!=='all'&&!ym.has(u.year)){
+    const want=+u.year,nums=yrs.filter(y=>/^\d+$/.test(y));
+    u.year=nums.length&&!isNaN(want)?nums.reduce((a,b)=>Math.abs(+b-want)<Math.abs(+a-want)?b:a):(next?yearOf(next):'all');
+  }
   $('years').innerHTML=useYears?[`<button type="button" data-year="all" aria-pressed="${u.year==='all'}"><b>All</b><small>${all.length}</small></button>`]
     .concat(yrs.map(y=>{const o=ym.get(y);return `<button type="button" data-year="${esc(y)}" aria-pressed="${u.year===y}" class="${o.d===o.n?'done':''}"><b>${esc(y)}</b><small>${o.d}/${o.n}</small></button>`})).join(''):'';
   $('years').style.display=useYears?'':'none';
@@ -438,7 +442,7 @@ function render(){
   const shown=all.filter(it=>(!yearSel||yearOf(it)===yearSel)&&(!q||(it.title+' '+it.raw).toLowerCase().includes(q))&&!(hide&&isDone(v,it,w)));
   const pt=parentView&&parentView.title;
   $('ttl').textContent=pt&&v.title.endsWith(pt)&&v.title!==pt?v.title.slice(0,-pt.length).trim():v.title;
-  $('meta').innerHTML=`${all.length} ${v.kind==='account'?'post':'video'}${all.length===1?'':'s'}${grp?' in '+esc(u.sub?subLabel(u.sub):u.tab):''} · ${done} watched · <a href="${esc(v.page)}" target="_blank" rel="noopener">archive.org</a><br><button type="button" id="refresh">Refresh list</button> <span style="font-size:13px">loaded ${esc(ago(v.saved||Date.now()))}</span>`;
+  $('meta').innerHTML=`${all.length} ${v.kind==='account'?'post':'video'}${all.length===1?'':'s'}${grp?' in '+esc(u.sub||u.tab):''} · ${done} watched · <a href="${esc(v.page)}" target="_blank" rel="noopener">archive.org</a><br><button type="button" id="refresh">Refresh list</button> <span style="font-size:13px">loaded ${esc(ago(v.saved||Date.now()))}</span>`;
   $('rev').textContent=$('rev').getAttribute('aria-pressed')==='true'?'Newest first':'Oldest first';
   $('next').innerHTML=next?`<div class="bgi" style="background-image:url('${esc(imgOf(v,next))}')"></div><div class="in"><div class="pic"><img src="${esc(imgOf(v,next))}" alt=""></div><div class="grow"><div class="lbl">UP NEXT · #${next.n}${next.h.tag?' · '+esc(next.h.tag):''}</div><div class="t">${esc(next.title)}</div>`+
       (next.post?`<button type="button" data-open="${esc(next.key)}" data-autoplay="1">▶ Watch</button>`:`<button type="button" data-play="${esc(next.key)}">▶ ${store.get(posKey(next.play),null)?.t>30?'Resume':'Play'}</button>`)+`</div></div>`
@@ -450,7 +454,7 @@ function render(){
     const dn=isDone(v,it,w),pr=it.post?postProgress(it.key):null;
     const pos=!it.post&&store.get(posKey(it.play),null);
     const pct=pos&&it.len&&!dn?Math.min(100,pos.t/it.len*100):0;
-    const tags=[it.group&&!u.sub?badge(it.group):'',
+    const tags=[it.group&&(!u.sub||brandOf(it.group)!==subLabel(it.group))?badge(it.group):'',
       pr?`<span>${pr.done}/${pr.total} watched</span>`:'',it.len?`<span>${fmtLen(it.len)}</span>`:'',it.size?`<span>${fmtSize(it.size)}</span>`:'',
       pos&&!dn&&pos.t>30?`<span>stopped at ${fmtLen(pos.t)}</span>`:''].join('');
     const links=it.post
@@ -573,7 +577,7 @@ $('sort').addEventListener('change',render);
 $('nav').addEventListener('click',e=>{
   const t=e.target.closest('[data-tab]'),s=e.target.closest('[data-sub]');if(!view||(!t&&!s))return;
   const u=uiOf(view);if(t){u.tab=t.dataset.tab;u.sub=''}else u.sub=s.dataset.sub;
-  u.year=null;saveUi(view);render();
+  saveUi(view);render();
 });
 $('years').addEventListener('click',e=>{
   const b=e.target.closest('[data-year]');if(!b||!view)return;
