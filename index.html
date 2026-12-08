@@ -170,7 +170,7 @@ details.set .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 <script>
 {
 /* Optional: hard-code your worker so every device has it without settings */
-const DEFAULT_WORKER='';
+const DEFAULT_WORKER='https://archive-watch.klein187.workers.dev';
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

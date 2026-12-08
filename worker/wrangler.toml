@@ -1,3 +1,7 @@
 name = "archive-watch"
 main = "worker.js"
 compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "SYNC"
+id = "5fddeb223ce84d348ae6dfe5dc946914"
