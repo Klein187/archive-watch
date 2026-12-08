@@ -110,7 +110,23 @@ form input{flex:1 1 260px;min-height:48px;border:2px solid var(--ink);border-rad
 .bar input[type=search]{flex:1 1 160px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
 .bar label{display:flex;gap:6px;align-items:center;min-height:44px;color:var(--mut)}
 .bar input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
-#show[hidden]{display:none}
+#nav{display:none}#nav.on{display:block}
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:2px solid var(--line);margin:18px 0 0;scrollbar-width:none}
+.tabs button{flex:none;border:0;background:none;border-radius:0;min-height:48px;padding:0 14px;font-weight:600;color:var(--mut);border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+.tabs small,.years small{font-weight:400;color:var(--mut);margin-left:5px;font-size:13px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.chips button{min-height:36px;font-size:14px;border-radius:999px;padding:0 12px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.years{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;scroll-snap-type:x proximity;scrollbar-width:thin}
+.years button{flex:none;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:72px;min-height:56px;padding:4px 12px;line-height:1.15}
+.years button b{font-stretch:115%;font-size:17px}
+.years button small{margin:0}
+.years button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+.years button[aria-pressed=true] small{color:var(--accink)}
+.years button.done:not([aria-pressed=true]) b::after{content:' ✓';color:var(--acc)}
+.yh{list-style:none;font-stretch:115%;font-weight:800;font-size:22px;padding:18px 0 4px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between;align-items:baseline}
+.yh small{font-stretch:100%;font-weight:400;font-size:14px;color:var(--mut)}
 ol.list{list-style:none;margin:0;padding:0}
 .it{display:grid;grid-template-columns:3.4em minmax(0,1fr) auto;gap:4px 12px;align-items:start;padding:14px 0;border-bottom:1px solid var(--line)}
 .it .n{font-stretch:125%;font-weight:800;font-size:26px;line-height:1;text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}
@@ -132,9 +148,10 @@ ol.list{list-style:none;margin:0;padding:0}
 <section id="out">
   <button id="back" type="button">← Back</button>
   <div class="head"><h2 id="ttl"></h2><p id="meta"></p></div>
+  <div id="nav"><div class="tabs" id="tabs" role="tablist"></div><div class="chips" id="subs"></div></div>
   <div class="next" id="next"></div>
+  <div class="years" id="years" role="group" aria-label="Year"></div>
   <div class="bar">
-    <select id="show" aria-label="Show" hidden></select>
     <select id="sort" aria-label="Sort order">
       <option value="smart">Air date (from titles)</option>
       <option value="name">By name</option>
@@ -333,7 +350,20 @@ function ordered(v,grp,mode,rev){
   const all=v.items.filter(i=>!grp||i.group===grp).sort(cmp(mode));if(rev)all.reverse();
   all.forEach((it,i)=>it.n=i+1);return all;
 }
-const viewOrder=v=>ordered(v,v===view?$('show').value:store.get('ivs:show:'+ckey(v.p),''),v===view?$('sort').value:'smart',v===view&&$('rev').getAttribute('aria-pressed')==='true');
+const isPPV=g=>/pay.?per.?view|\bppvs?\b/i.test(g||'');
+const tabOf=it=>!it.group?'Other':isPPV(it.group)?'PPVs':it.group;
+const subLabel=g=>String(g).replace(/\s*(pay.?per.?views?|ppvs?)\s*/ig,' ').replace(/\s+/g,' ').trim()||g;
+const yearOf=it=>it.h&&it.h.date!=null?String(new Date(it.h.date).getUTCFullYear()):'Undated';
+const uiOf=v=>v._ui||(v._ui=Object.assign({tab:'',sub:'',year:null},store.get('ivs:ui:'+ckey(v.p),{}),{year:null}));
+function saveUi(v){const u=uiOf(v);store.set('ivs:ui:'+ckey(v.p),{tab:u.tab,sub:u.sub})}
+function series(v){
+  for(const it of v.items)it.h=it.h||hints(it.raw);
+  const u=uiOf(v),isView=v===view;
+  const mode=isView?$('sort').value:'smart',rev=isView&&$('rev').getAttribute('aria-pressed')==='true';
+  const list=v.items.filter(i=>v.kind!=='account'||((!u.tab||tabOf(i)===u.tab)&&(!u.sub||i.group===u.sub))).sort(cmp(mode));
+  if(rev)list.reverse();list.forEach((it,i)=>it.n=i+1);return list;
+}
+const viewOrder=series;
 
 /* ---------- render ---------- */
 function show(v,child){
@@ -341,10 +371,6 @@ function show(v,child){
   if(!child)parentView=null;
   view=v;
   for(const it of v.items)it.h=hints(it.raw);
-  const groups=[...new Set(v.items.map(i=>i.group).filter(Boolean))].sort(coll.compare);
-  const sel=$('show');sel.hidden=groups.length<2;
-  sel.innerHTML='<option value="">All shows</option>'+groups.map(g=>`<option>${esc(g)}</option>`).join('');
-  const saved=store.get('ivs:show:'+ckey(v.p),'');if(groups.includes(saved))sel.value=saved;
   $('q').value='';$('sort').value='smart';$('rev').setAttribute('aria-pressed','false');
   $('back').classList.toggle('on',!!parentView);
   $('back').textContent='← '+(parentView?parentView.title:'Back');
@@ -355,29 +381,57 @@ const fmtSize=b=>b?(b>1e9?(b/1e9).toFixed(1)+' GB':Math.round(b/1e6)+' MB'):'';
 const ago=t=>{const d=Math.round((Date.now()-t)/864e5);return d<1?'today':d===1?'yesterday':d+' days ago'};
 function render(){
   const v=view;if(!v)return;
-  const grp=$('show').value,w=getW(v.p),all=viewOrder(v);
+  const u=uiOf(v),w=getW(v.p),acct=v.kind==='account';
+  /* show tabs + sub-chips */
+  $('nav').classList.toggle('on',acct);
+  if(acct){
+    const tabs=new Map();for(const it of v.items){const t=tabOf(it);tabs.set(t,(tabs.get(t)||0)+1)}
+    const names=[...tabs.keys()].sort((a,b)=>(b==='PPVs')-(a==='PPVs')||coll.compare(a,b));
+    if(u.tab&&!tabs.has(u.tab))u.tab='';
+    $('tabs').innerHTML=(names.length>1?[['','All',v.items.length]]:[]).concat(names.map(n=>[n,n,tabs.get(n)]))
+      .map(([k,l,c])=>`<button type="button" role="tab" data-tab="${esc(k)}" aria-selected="${u.tab===k}">${esc(l)}<small>${c}</small></button>`).join('');
+    const subs=[...new Set(v.items.filter(i=>u.tab&&tabOf(i)===u.tab).map(i=>i.group))].sort(coll.compare);
+    if(u.sub&&!subs.includes(u.sub))u.sub='';
+    $('subs').innerHTML=subs.length>1?[['','All']].concat(subs.map(g=>[g,subLabel(g)])).map(([k,l])=>`<button type="button" data-sub="${esc(k)}" aria-pressed="${u.sub===k}">${esc(l)}</button>`).join(''):'';
+  }
+  const grp=u.sub||u.tab;
+  const all=series(v);
   const done=all.filter(it=>isDone(v,it,w)).length,next=all.find(it=>!isDone(v,it,w));
+  /* year strip */
+  const yrs=[];const ym=new Map();
+  for(const it of all){const y=yearOf(it);if(!ym.has(y)){ym.set(y,{n:0,d:0});yrs.push(y)}const o=ym.get(y);o.n++;if(isDone(v,it,w))o.d++}
+  const useYears=acct&&yrs.length>1;
+  if(useYears&&u.year===null)u.year=next?yearOf(next):'all';
+  if(useYears&&u.year!=='all'&&!ym.has(u.year))u.year='all';
+  $('years').innerHTML=useYears?[`<button type="button" data-year="all" aria-pressed="${u.year==='all'}"><b>All</b><small>${all.length}</small></button>`]
+    .concat(yrs.map(y=>{const o=ym.get(y);return `<button type="button" data-year="${esc(y)}" aria-pressed="${u.year===y}" class="${o.d===o.n?'done':''}"><b>${esc(y)}</b><small>${o.d}/${o.n}</small></button>`})).join(''):'';
+  $('years').style.display=useYears?'':'none';
+  {const pb=$('years').querySelector('[aria-pressed=true]');if(pb)$('years').scrollLeft=Math.max(0,pb.offsetLeft-$('years').offsetLeft-16)}
+  const yearSel=useYears&&u.year!=='all'?u.year:null;
   const q=$('q').value.trim().toLowerCase(),hide=$('hideW').checked;
-  const shown=all.filter(it=>(!q||(it.title+' '+it.raw).toLowerCase().includes(q))&&!(hide&&isDone(v,it,w)));
+  const shown=all.filter(it=>(!yearSel||yearOf(it)===yearSel)&&(!q||(it.title+' '+it.raw).toLowerCase().includes(q))&&!(hide&&isDone(v,it,w)));
   const pt=parentView&&parentView.title;
   $('ttl').textContent=pt&&v.title.endsWith(pt)&&v.title!==pt?v.title.slice(0,-pt.length).trim():v.title;
-  $('meta').innerHTML=`${all.length} ${v.kind==='account'?'post':'video'}${all.length===1?'':'s'}${grp?' in '+esc(grp):''} · ${done} watched · <a href="${esc(v.page)}" target="_blank" rel="noopener">archive.org</a><br><button type="button" id="refresh">Refresh list</button> <span style="font-size:13px">loaded ${esc(ago(v.saved||Date.now()))}</span>`;
+  $('meta').innerHTML=`${all.length} ${v.kind==='account'?'post':'video'}${all.length===1?'':'s'}${grp?' in '+esc(u.sub?subLabel(u.sub):u.tab):''} · ${done} watched · <a href="${esc(v.page)}" target="_blank" rel="noopener">archive.org</a><br><button type="button" id="refresh">Refresh list</button> <span style="font-size:13px">loaded ${esc(ago(v.saved||Date.now()))}</span>`;
   $('rev').textContent=$('rev').getAttribute('aria-pressed')==='true'?'Newest first':'Oldest first';
   $('next').innerHTML=next?`<div class="grow"><div class="lbl">Up next · #${next.n}${next.h.tag?' · '+esc(next.h.tag):''}</div><div class="t">${esc(next.title)}</div></div>`+
       (next.post?`<button type="button" data-open="${esc(next.key)}" data-autoplay="1">Watch</button>`:`<button type="button" data-play="${esc(next.key)}">Play</button>`)
     :`<div class="grow"><div class="t">All watched. Nice.</div></div>`;
+  let lastY=null;
   $('list').innerHTML=shown.length?shown.map(it=>{
+    let head='';
+    if(useYears&&!yearSel){const y=yearOf(it);if(y!==lastY){lastY=y;const o=ym.get(y);head=`<li class="yh">${esc(y)}<small>${o.d}/${o.n} watched</small></li>`}}
     const dn=isDone(v,it,w),pr=it.post?postProgress(it.key):null;
     const pos=!it.post&&store.get(posKey(it.play),null);
     const pct=pos&&it.len&&!dn?Math.min(100,pos.t/it.len*100):0;
-    const tags=[it.h.tag?`<span class="tag">${esc(it.h.tag)}</span>`:'',it.group&&!grp?`<span>${esc(it.group)}</span>`:'',
+    const tags=[it.h.tag?`<span class="tag">${esc(it.h.tag)}</span>`:'',it.group&&!u.sub?`<span>${esc(u.tab?subLabel(it.group):it.group)}</span>`:'',
       pr?`<span>${pr.done}/${pr.total} watched</span>`:'',it.len?`<span>${fmtLen(it.len)}</span>`:'',it.size?`<span>${fmtSize(it.size)}</span>`:'',
       pos&&!dn&&pos.t>30?`<span>stopped at ${fmtLen(pos.t)}</span>`:''].join('');
     const links=it.post
       ?`<button type="button" class="main" data-open="${esc(it.key)}">Videos</button><a href="${esc(details(it.key))}" target="_blank" rel="noopener">Archive page</a>`
       :`${it.canPlay!==false?`<button type="button" class="main" data-play="${esc(it.key)}">${pct>1?'Resume':'Play'}</button>`:''}<a href="${esc(it.play)}" target="_blank" rel="noopener">Open file</a>${it.orig?`<a href="${esc(it.orig)}" target="_blank" rel="noopener">Original ${esc((it.ext||'').toUpperCase())}</a>`:''}`;
     const nowCls=playing&&playing.v===v&&playing.it.key===it.key?' now':'';
-    return `<li class="it${dn?' w':''}${next===it?' up':''}${nowCls}" data-k="${esc(it.key)}">
+    return head+`<li class="it${dn?' w':''}${next===it?' up':''}${nowCls}" data-k="${esc(it.key)}">
       <div class="n">${it.n}</div>
       <div><div class="nm">${esc(it.title)}</div><div class="tags">${tags}</div>${pct>1?`<div class="prog"><i style="width:${pct.toFixed(1)}%"></i></div>`:''}<div class="lk">${links}</div></div>
       <button class="chk" type="button" aria-label="Mark watched" aria-pressed="${dn}">${dn?'✓':''}</button></li>`;
@@ -489,7 +543,16 @@ $('usePaste').addEventListener('click',()=>{
 $('pasteBtn').addEventListener('click',async()=>{try{$('json').value=await navigator.clipboard.readText()}catch(e){status('Long-press the box and choose Paste instead.')}});
 $('closePaste').addEventListener('click',closePaste);$('shade').addEventListener('click',closePaste);
 $('sort').addEventListener('change',render);
-$('show').addEventListener('change',()=>{store.set('ivs:show:'+ckey(view.p),$('show').value);render()});
+$('nav').addEventListener('click',e=>{
+  const t=e.target.closest('[data-tab]'),s=e.target.closest('[data-sub]');if(!view||(!t&&!s))return;
+  const u=uiOf(view);if(t){u.tab=t.dataset.tab;u.sub=''}else u.sub=s.dataset.sub;
+  u.year=null;saveUi(view);render();
+});
+$('years').addEventListener('click',e=>{
+  const b=e.target.closest('[data-year]');if(!b||!view)return;
+  uiOf(view).year=b.dataset.year;render();
+  try{window.scrollTo({top:$('years').getBoundingClientRect().top+window.scrollY-8,behavior:'smooth'})}catch(_){}
+});
 $('rev').addEventListener('click',()=>{const b=$('rev');b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')==='true'?'false':'true');render()});
 $('q').addEventListener('input',render);
 $('hideW').addEventListener('change',render);
