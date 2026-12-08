@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141414">
+<title>Archive Watch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400;62..125,600;62..125,800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: practical, broadcast-era listings with a built-in screen
+   IDEA: a printed TV listings column with the set on top
+   PICTURE: the player, then numbered slots, next-up highlighted
+   COLOUR+TYPE: white / near-black / film-leader red; Archivo wide titles
+   LAYOUT: one column; player pinned on wide screens */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#141414,#ededed);--mut:light-dark(#62625f,#a3a3a0);--line:light-dark(#e3e2de,#2c2c2b);--card:light-dark(#f4f3ef,#1c1c1b);--acc:light-dark(#d93a22,#ff6a50);--accink:#fff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+.wrap{max-width:900px;margin:0 auto;padding:clamp(20px,4vw,44px) max(4vw,16px) 64px}
+h1{font-stretch:125%;font-weight:800;font-size:clamp(28px,6vw,44px);line-height:1.05;margin:0 0 6px}
+.sub{color:var(--mut);margin:0 0 20px}
+button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
+button,select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.pri{background:var(--acc);border-color:var(--acc);color:var(--accink);font-weight:600}
+a{color:var(--acc)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Archive watch</h1>
+<p class="sub">Paste an archive.org account, collection or item link. Everything comes back in date order and plays right here.</p>
+
+<style>
+form{display:flex;gap:8px;flex-wrap:wrap}
+form input{flex:1 1 260px;min-height:48px;border:2px solid var(--ink);border-radius:10px;padding:0 14px;background:var(--bg)}
+#status{margin:12px 0 0;color:var(--mut);min-height:1.5em}
+#status.err{color:var(--acc)}
+#recent{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#recent button{font-size:14px;min-height:38px}
+#paste{display:none}
+#paste.on{display:block;position:fixed;left:0;right:0;bottom:0;z-index:20;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:20px max(4vw,16px) calc(20px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgb(0 0 0/.35);background:var(--bg);border-top:4px solid var(--acc)}
+#shade{display:none;position:fixed;inset:0;background:rgb(0 0 0/.45);z-index:19}#shade.on{display:block}
+#paste .top{display:flex;justify-content:space-between;gap:12px}
+#paste ol{margin:6px 0 12px;padding-left:22px}
+#paste textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);font-size:14px}
+#paste .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+#pstat{color:var(--acc);margin:8px 0 0}
+</style>
+<form id="f">
+  <input id="url" type="text" inputmode="url" autocomplete="off" placeholder="https://archive.org/details/@someone" aria-label="Archive.org link">
+  <button class="pri" type="submit">Load</button>
+</form>
+<div id="recent"></div>
+<p id="status" role="status"></p>
+<div id="shade"></div>
+<div id="paste" role="dialog" aria-modal="true" aria-labelledby="pasteHead">
+  <div class="top"><strong id="pasteHead">Copy the data</strong><button id="closePaste" type="button" aria-label="Close">✕</button></div>
+  <p style="margin:6px 0 0;color:var(--mut)">Archive.org didn't answer this page directly. Grab the data by hand once:</p>
+  <ol>
+    <li><a id="metaLink" href="#" target="_blank" rel="noopener">Open this data page</a></li>
+    <li>Select all of the text there and copy it.</li>
+    <li>Paste it below. It's saved after.</li>
+  </ol>
+  <textarea id="json" placeholder="Paste the copied text here" aria-label="Pasted archive data"></textarea>
+  <div class="row"><button class="pri" id="usePaste" type="button">Use pasted data</button><button id="pasteBtn" type="button">Paste from clipboard</button></div>
+  <p id="pstat" role="status"></p>
+</div>
+
+<style>
+#player{display:none;margin:22px 0 0;background:#000;border-radius:14px;overflow:hidden;color:#eee}
+#player.on{display:block}
+@media(min-width:900px){#player.on{position:sticky;top:8px;z-index:5;box-shadow:0 10px 30px rgb(0 0 0/.25)}}
+#player video{display:block;width:100%;aspect-ratio:4/3;max-height:62vh;background:#000}
+.pbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 12px;background:#141414}
+.pbar .pt{flex:1 1 200px;font-weight:600;overflow-wrap:anywhere;line-height:1.3}
+.pbar .pt small{display:block;font-weight:400;color:#a3a3a0}
+.pbar button,.pbar select{background:#262626;border-color:#333;color:#eee;min-height:40px}
+.pbar label{display:flex;align-items:center;gap:6px;font-size:14px;color:#ccc;min-height:40px}
+.pbar input{width:18px;height:18px;accent-color:#ff6a50}
+#ptoast{display:none;padding:10px 12px;background:#ff6a50;color:#fff;font-weight:600}
+#ptoast.on{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#ptoast button{background:#fff;color:#141414;border:0;min-height:36px}
+</style>
+<section id="player" aria-label="Player">
+  <video id="vid" controls playsinline preload="metadata"></video>
+  <div id="ptoast"></div>
+  <div class="pbar">
+    <div class="pt" id="ptitle"></div>
+    <button id="prev" type="button" aria-label="Previous">⏮</button>
+    <button id="nextBtn" type="button" aria-label="Next">⏭</button>
+    <select id="speed" aria-label="Speed"><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+    <label><input type="checkbox" id="auto" checked> Autoplay next</label>
+  </div>
+</section>
+
+<style>
+#out{display:none;margin-top:24px}#out.on{display:block}
+#back{display:none;margin-bottom:14px}#back.on{display:inline-flex;align-items:center}
+.head h2{font-stretch:110%;font-size:clamp(22px,4vw,30px);line-height:1.1;margin:0;overflow-wrap:anywhere}
+.head p{margin:4px 0 0;color:var(--mut)}
+.head button{min-height:36px;font-size:14px;margin-top:8px}
+.next{margin:16px 0;padding:16px 18px;border-radius:14px;background:var(--ink);color:var(--bg);display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap}
+.next .lbl{font-size:13px;opacity:.75}
+.next .t{font-weight:600;font-size:18px;overflow-wrap:anywhere}
+.next .grow{flex:1 1 220px}
+.next button{background:var(--acc);border:0;color:var(--accink);font-weight:600;border-radius:10px;padding:0 18px;white-space:nowrap}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 0;border-block:1px solid var(--line);margin-bottom:6px}
+.bar input[type=search]{flex:1 1 160px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
+.bar label{display:flex;gap:6px;align-items:center;min-height:44px;color:var(--mut)}
+.bar input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
+#show[hidden]{display:none}
+ol.list{list-style:none;margin:0;padding:0}
+.it{display:grid;grid-template-columns:3.4em minmax(0,1fr) auto;gap:4px 12px;align-items:start;padding:14px 0;border-bottom:1px solid var(--line)}
+.it .n{font-stretch:125%;font-weight:800;font-size:26px;line-height:1;text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}
+.it.w .n,.it.w .nm{opacity:.45}.it.w .nm{text-decoration:line-through}
+.it.up{background:linear-gradient(90deg,color-mix(in srgb,var(--acc) 12%,transparent),transparent)}
+.it.up .n,.it.now .n{color:var(--acc)}
+.it.now{background:color-mix(in srgb,var(--acc) 18%,transparent)}
+.nm{font-weight:600;overflow-wrap:anywhere}
+.tags{display:flex;gap:6px 10px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:3px}
+.tag{background:var(--card);border-radius:6px;padding:1px 7px;color:var(--ink);white-space:nowrap}
+.prog{height:4px;background:var(--line);border-radius:2px;margin-top:6px;max-width:240px}.prog i{display:block;height:100%;background:var(--acc);border-radius:2px}
+.lk{display:flex;gap:4px 16px;flex-wrap:wrap;margin-top:6px;font-size:15px;align-items:center}
+.lk a,.lk .ghost{font-weight:600;padding:8px 0;background:none;border:0;min-height:0;color:var(--acc);cursor:pointer;text-decoration:underline;font-size:15px}
+.lk .main{background:var(--acc);color:var(--accink);border:0;font-weight:600;min-height:38px;padding:0 14px;border-radius:8px}
+.chk{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;border:2px solid var(--line);background:none;padding:0;font-size:20px;line-height:1}
+.it.w .chk{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+.empty{color:var(--mut);padding:24px 0}
+</style>
+<section id="out">
+  <button id="back" type="button">← Back</button>
+  <div class="head"><h2 id="ttl"></h2><p id="meta"></p></div>
+  <div class="next" id="next"></div>
+  <div class="bar">
+    <select id="show" aria-label="Show" hidden></select>
+    <select id="sort" aria-label="Sort order">
+      <option value="smart">Air date (from titles)</option>
+      <option value="name">By name</option>
+      <option value="upload">By upload time</option>
+    </select>
+    <button id="rev" type="button" aria-pressed="false">Oldest first</button>
+    <input type="search" id="q" placeholder="Filter" aria-label="Filter list">
+    <label><input type="checkbox" id="hideW"> Hide watched</label>
+  </div>
+  <ol class="list" id="list"></ol>
+</section>
+
+<style>
+details.set{margin-top:36px;border-top:1px solid var(--line);padding-top:16px;color:var(--mut)}
+details.set summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--ink)}
+details.set label{display:block;margin:12px 0 4px;font-size:14px}
+details.set input{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
+details.set .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#syncStat{font-size:14px;margin-top:8px}
+</style>
+<details class="set" id="settings">
+  <summary>Settings &amp; sync</summary>
+  <label for="workerUrl">Cloudflare Worker URL (loads lists without copy-paste, and syncs)</label>
+  <input id="workerUrl" type="url" placeholder="https://archive-watch.yourname.workers.dev" autocomplete="off">
+  <label for="syncCode">Sync code — use the same code on each device to share watched marks and resume spots</label>
+  <input id="syncCode" type="text" autocomplete="off" placeholder="e.g. mike-wrestling-7731" pattern="[a-z0-9-]{6,64}">
+  <div class="row"><button id="saveSet" type="button" class="pri">Save</button><button id="syncNow" type="button">Sync now</button><button id="clearAll" type="button">Clear saved lists</button></div>
+  <p id="syncStat"></p>
+  <p style="font-size:13px">Nothing is hosted here — videos stream from archive.org.</p>
+</details>
+</div>
+
+<script>
+{
+/* Optional: hard-code your worker so every device has it without settings */
+const DEFAULT_WORKER='';
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const VID=/\.(mp4|m4v|mkv|avi|ogv|webm|mov|mpe?g|wmv|flv|3gp|divx|ts)$/i;
+const PLAYABLE=/\.(mp4|m4v|webm|ogv|mov)$/i;
+const coll=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
+const MON={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+const worker=()=>(store.get('ivs:worker','')||DEFAULT_WORKER).replace(/\/+$/,'');
+let view=null,parentView=null,pending=null,playing=null;
+
+/* ---------- links & urls ---------- */
+function parseInput(raw){
+  raw=raw.trim();if(!raw)return null;
+  if(/^@[\w.-]+$/.test(raw))return {kind:'account',id:raw};
+  let u;try{u=new URL(raw.includes('://')?raw:'https://'+raw)}catch(e){u=null}
+  if(u&&/archive\.org$/i.test(u.hostname)){
+    const q=u.searchParams.get('query');
+    if(q&&/search/.test(u.pathname))return {kind:'search',id:q};
+    const m=u.pathname.match(/\/(?:details|download|embed|metadata)\/([^/?#]+)/);
+    if(m){const id=decodeURIComponent(m[1]);return id.startsWith('@')?{kind:'account',id}:{kind:'item',id}}
+    return null;
+  }
+  if(/^[\w.-]+$/.test(raw))return {kind:'item',id:raw};
+  return null;
+}
+const dataURL=p=>p.kind==='account'
+  ?'https://archive.org/services/search/beta/page_production/?page_type=account_details&page_target='+encodeURIComponent(p.id)+'&page_elements=%5B%22uploads%22%5D&hits_per_page=1000&fields=identifier,title,subject,date,addeddate'
+  :p.kind==='item'?'https://archive.org/metadata/'+encodeURIComponent(p.id)
+  :'https://archive.org/advancedsearch.php?q='+encodeURIComponent(p.id)+'&fl[]=identifier&fl[]=title&fl[]=date&fl[]=subject&fl[]=publicdate&rows=5000&output=json';
+const details=id=>'https://archive.org/details/'+encodeURIComponent(id);
+const fileURL=(id,name)=>'https://archive.org/download/'+encodeURIComponent(id)+'/'+name.split('/').map(encodeURIComponent).join('/');
+const ckey=p=>p.kind+':'+p.id;
+function status(t,err){const s=$('status');s.textContent=t;s.className=err?'err':'';$('pstat').textContent=err?t:''}
+function closePaste(){$('paste').classList.remove('on');$('shade').classList.remove('on')}
+
+/* ---------- loading ---------- */
+async function getJSON(url){
+  const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),15000);
+  try{const r=await fetch(url,{signal:ctl.signal});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(tm)}
+}
+async function fetchData(p){
+  const url=dataURL(p),w=worker();
+  // account listings may not allow cross-site reads; go via the worker first when we have one
+  const order=p.kind==='account'&&w?['w','d']:['d','w'];
+  for(const how of order){
+    if(how==='w'&&!w)continue;
+    try{return await getJSON(how==='d'?url:w+'/ia?u='+encodeURIComponent(url))}catch(e){}
+  }
+  throw new Error('unreachable');
+}
+async function load(raw,opts={}){
+  const p=typeof raw==='string'?parseInput(raw):raw;
+  closePaste();
+  if(!p){status("That doesn't look like an archive.org account, item or collection link.",true);return null}
+  if(!opts.child){parentView=null;addRecent(p)}
+  const cached=!opts.refresh&&store.get('ivs:d:'+ckey(p),null);
+  if(cached){show(cached,opts.child);status('');return cached}
+  status('Loading…');
+  try{const d=await fetchData(p);return accept(d,p,opts.child)}
+  catch(e){askPaste(p,opts.child);return null}
+}
+function askPaste(p,child){
+  pending={p,child};
+  $('metaLink').href=dataURL(p);$('json').value='';
+  $('pasteHead').textContent=p.kind==='account'?'Copy the account\u2019s upload list':p.kind==='item'?'Copy this post\u2019s file list':'Copy the search results';
+  $('paste').classList.add('on');$('shade').classList.add('on');$('pstat').textContent='';status('');
+}
+function accept(d,p,child){
+  let v=null;
+  const up=d?.response?.body?.page_elements?.uploads?.hits?.hits;
+  if(up)v=fromAccount(d,up,p);
+  else if(Array.isArray(d?.files))v=fromItem(d,p);
+  else if(Array.isArray(d?.response?.docs))v=fromSearch(d,p);
+  const apiErr=d?.response?.error?.message||d?.error;
+  if(!v&&apiErr){status('Archive.org returned an error: '+String(apiErr).slice(0,160),true);return null}
+  if(!v){status('That didn\u2019t contain a video list. Make sure the whole page was copied.',true);return null}
+  if(!v.items.length){status('No videos found there.',true);return null}
+  v.saved=Date.now();store.set('ivs:d:'+ckey(v.p),v);
+  closePaste();status('');show(v,child);return v;
+}
+
+/* ---------- parsing ---------- */
+function hints(s){
+  const h={};let m;
+  if(m=s.match(/(1[89]\d\d|20\d\d)[-._ ](\d{1,2})[-._ ](\d{1,2})(?!\d)/)){h.date=Date.UTC(+m[1],+m[2]-1,+m[3]);h.prec=3}
+  else if(m=s.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?[-\s]*(\d{1,2})(?:st|nd|rd|th)?,?[-\s]+(1[89]\d\d|20\d\d)\b/i)){h.date=Date.UTC(+m[3],MON[m[1].toLowerCase()],+m[2]);h.prec=3}
+  else if(m=s.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?[-\s]+(1[89]\d\d|20\d\d)\b/i)){h.date=Date.UTC(+m[2],MON[m[1].toLowerCase()],1);h.prec=2}
+  else if(m=s.match(/(?<!\d)(1[89]\d\d|20\d\d)(?!\d)/)){h.date=Date.UTC(+m[1],0,1);h.prec=1}
+  if(h.date!=null){const d=new Date(h.date),y=d.getUTCFullYear(),mo=d.toLocaleString('en',{month:'short',timeZone:'UTC'});h.tag=h.prec===3?`${mo} ${d.getUTCDate()}, ${y}`:h.prec===2?`${mo} ${y}`:String(y)}
+  if(m=s.match(/s(\d{1,2})[ ._-]?e(\d{1,3})/i)){h.s=+m[1];h.e=+m[2];h.tag=(h.tag?h.tag+' · ':'')+`S${h.s}E${h.e}`}
+  else if(m=s.match(/(?:episode|ep|part|pt|chapter|disc|no)\.?\s*#?\s*(\d{1,4})/i)){h.e=+m[1]}
+  return h;
+}
+const first=v=>Array.isArray(v)?v[0]:v;
+function fromAccount(d,hits,p){
+  const name=d.response.body.account_extra_info?.account_details?.screenname||p.id.replace(/^@/,'');
+  const strip=new RegExp('\\s*'+name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*$','i');
+  const items=hits.map(x=>x.fields).filter(f=>f&&f.identifier).map(f=>{
+    const t=String(first(f.title)||f.identifier);
+    return {key:f.identifier,title:t.replace(strip,'').replace(/\s+COMPLETE\s+\d{4}\s*-\s*\d{4}/i,'').trim()||t,group:first(f.subject)||'',
+      raw:t+' '+f.identifier,upload:f.addeddate?Date.parse(f.addeddate):0,post:true};
+  });
+  return {p,kind:'account',title:name,page:details(p.id),items};
+}
+function fromSearch(d,p){
+  const items=d.response.docs.map(x=>({key:x.identifier,title:String(first(x.title)||x.identifier),group:first(x.subject)||'',
+    raw:(first(x.title)||'')+' '+x.identifier+' '+(x.date||''),upload:x.publicdate?Date.parse(x.publicdate):0,post:true}));
+  return {p,kind:'account',title:p.id.replace(/^collection:/,''),page:'https://archive.org/search?query='+encodeURIComponent(p.id),items};
+}
+function fromItem(d,p){
+  const id=d.metadata?.identifier||p.id,groups=new Map();
+  if(d.metadata?.mediatype==='collection'&&!d.files.some(f=>VID.test(f.name))){setTimeout(()=>load({kind:'search',id:'collection:'+id}),0);return {p,items:[]}}
+  for(const f of d.files){
+    if(!VID.test(f.name))continue;
+    const k=f.source==='derivative'&&f.original?f.original:f.name;
+    if(!groups.has(k))groups.set(k,[]);groups.get(k).push(f);
+  }
+  const items=[...groups.entries()].map(([k,fs])=>{
+    const orig=fs.find(f=>f.name===k)||fs[0];
+    const mp4=fs.find(f=>/\.mp4$/i.test(f.name)&&f.source==='derivative')||fs.find(f=>PLAYABLE.test(f.name))||orig;
+    const base=k.split('/').pop().replace(VID,'');
+    const len=parseFloat(mp4.length||orig.length);
+    return {key:k,title:orig.title||base.replace(/_+/g,' '),raw:base+' '+(orig.title||''),upload:+(orig.mtime||0)*1000,
+      len:isNaN(len)?null:len,size:+(orig.size||0),play:fileURL(id,mp4.name),canPlay:PLAYABLE.test(mp4.name),orig:orig!==mp4?fileURL(id,orig.name):null,ext:(orig.name.match(VID)||[])[1]};
+  });
+  return {p:{kind:'item',id},kind:'item',title:String(first(d.metadata?.title)||id),page:details(id),items};
+}
+
+/* ---------- watched & resume (timestamped so devices can merge) ---------- */
+const wKey=p=>'ivs:w:'+ckey(p);
+const getWmap=p=>{const v=store.get(wKey(p),{});if(Array.isArray(v)){const o={};v.forEach(k=>o[k]=1);return o}return v};
+const getW=p=>new Set(Object.entries(getWmap(p)).filter(([,t])=>t>0).map(([k])=>k));
+function setW(p,k,on){const m=getWmap(p);m[k]=(on?1:-1)*Date.now();store.set(wKey(p),m);queueSync()}
+const posKey=url=>'ivs:pos:'+url;
+function postProgress(id){
+  const v=store.get('ivs:d:item:'+id,null);if(!v)return null;
+  const w=getW({kind:'item',id});return {done:v.items.filter(i=>w.has(i.key)).length,total:v.items.length};
+}
+function isDone(v,it,w){
+  if(w.has(it.key))return true;
+  if(it.post){const pr=postProgress(it.key);return !!pr&&pr.total>0&&pr.done===pr.total}
+  return false;
+}
+
+/* ---------- ordering ---------- */
+function cmp(mode){
+  return (a,b)=>{
+    if(mode==='upload')return (a.upload-b.upload)||coll.compare(a.title,b.title);
+    if(mode==='name')return coll.compare(a.title,b.title);
+    const x=a.h.date??Infinity,y=b.h.date??Infinity;
+    if(x!==y)return x-y;
+    if((a.h.s??0)!==(b.h.s??0))return (a.h.s??0)-(b.h.s??0);
+    if(a.h.e!=null&&b.h.e!=null&&a.h.e!==b.h.e)return a.h.e-b.h.e;
+    return coll.compare(a.title,b.title);
+  };
+}
+function ordered(v,grp,mode,rev){
+  for(const it of v.items)it.h=it.h||hints(it.raw);
+  const all=v.items.filter(i=>!grp||i.group===grp).sort(cmp(mode));if(rev)all.reverse();
+  all.forEach((it,i)=>it.n=i+1);return all;
+}
+const viewOrder=v=>ordered(v,v===view?$('show').value:store.get('ivs:show:'+ckey(v.p),''),v===view?$('sort').value:'smart',v===view&&$('rev').getAttribute('aria-pressed')==='true');
+
+/* ---------- render ---------- */
+function show(v,child){
+  if(child&&view&&view.kind==='account')parentView=view;
+  if(!child)parentView=null;
+  view=v;
+  for(const it of v.items)it.h=hints(it.raw);
+  const groups=[...new Set(v.items.map(i=>i.group).filter(Boolean))].sort(coll.compare);
+  const sel=$('show');sel.hidden=groups.length<2;
+  sel.innerHTML='<option value="">All shows</option>'+groups.map(g=>`<option>${esc(g)}</option>`).join('');
+  const saved=store.get('ivs:show:'+ckey(v.p),'');if(groups.includes(saved))sel.value=saved;
+  $('q').value='';$('sort').value='smart';$('rev').setAttribute('aria-pressed','false');
+  $('back').classList.toggle('on',!!parentView);
+  $('back').textContent='← '+(parentView?parentView.title:'Back');
+  render();
+}
+const fmtLen=s=>{if(!s)return'';s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h}h ${m}m`:`${m}m`};
+const fmtSize=b=>b?(b>1e9?(b/1e9).toFixed(1)+' GB':Math.round(b/1e6)+' MB'):'';
+const ago=t=>{const d=Math.round((Date.now()-t)/864e5);return d<1?'today':d===1?'yesterday':d+' days ago'};
+function render(){
+  const v=view;if(!v)return;
+  const grp=$('show').value,w=getW(v.p),all=viewOrder(v);
+  const done=all.filter(it=>isDone(v,it,w)).length,next=all.find(it=>!isDone(v,it,w));
+  const q=$('q').value.trim().toLowerCase(),hide=$('hideW').checked;
+  const shown=all.filter(it=>(!q||(it.title+' '+it.raw).toLowerCase().includes(q))&&!(hide&&isDone(v,it,w)));
+  const pt=parentView&&parentView.title;
+  $('ttl').textContent=pt&&v.title.endsWith(pt)&&v.title!==pt?v.title.slice(0,-pt.length).trim():v.title;
+  $('meta').innerHTML=`${all.length} ${v.kind==='account'?'post':'video'}${all.length===1?'':'s'}${grp?' in '+esc(grp):''} · ${done} watched · <a href="${esc(v.page)}" target="_blank" rel="noopener">archive.org</a><br><button type="button" id="refresh">Refresh list</button> <span style="font-size:13px">loaded ${esc(ago(v.saved||Date.now()))}</span>`;
+  $('rev').textContent=$('rev').getAttribute('aria-pressed')==='true'?'Newest first':'Oldest first';
+  $('next').innerHTML=next?`<div class="grow"><div class="lbl">Up next · #${next.n}${next.h.tag?' · '+esc(next.h.tag):''}</div><div class="t">${esc(next.title)}</div></div>`+
+      (next.post?`<button type="button" data-open="${esc(next.key)}" data-autoplay="1">Watch</button>`:`<button type="button" data-play="${esc(next.key)}">Play</button>`)
+    :`<div class="grow"><div class="t">All watched. Nice.</div></div>`;
+  $('list').innerHTML=shown.length?shown.map(it=>{
+    const dn=isDone(v,it,w),pr=it.post?postProgress(it.key):null;
+    const pos=!it.post&&store.get(posKey(it.play),null);
+    const pct=pos&&it.len&&!dn?Math.min(100,pos.t/it.len*100):0;
+    const tags=[it.h.tag?`<span class="tag">${esc(it.h.tag)}</span>`:'',it.group&&!grp?`<span>${esc(it.group)}</span>`:'',
+      pr?`<span>${pr.done}/${pr.total} watched</span>`:'',it.len?`<span>${fmtLen(it.len)}</span>`:'',it.size?`<span>${fmtSize(it.size)}</span>`:'',
+      pos&&!dn&&pos.t>30?`<span>stopped at ${fmtLen(pos.t)}</span>`:''].join('');
+    const links=it.post
+      ?`<button type="button" class="main" data-open="${esc(it.key)}">Videos</button><a href="${esc(details(it.key))}" target="_blank" rel="noopener">Archive page</a>`
+      :`${it.canPlay!==false?`<button type="button" class="main" data-play="${esc(it.key)}">${pct>1?'Resume':'Play'}</button>`:''}<a href="${esc(it.play)}" target="_blank" rel="noopener">Open file</a>${it.orig?`<a href="${esc(it.orig)}" target="_blank" rel="noopener">Original ${esc((it.ext||'').toUpperCase())}</a>`:''}`;
+    const nowCls=playing&&playing.v===v&&playing.it.key===it.key?' now':'';
+    return `<li class="it${dn?' w':''}${next===it?' up':''}${nowCls}" data-k="${esc(it.key)}">
+      <div class="n">${it.n}</div>
+      <div><div class="nm">${esc(it.title)}</div><div class="tags">${tags}</div>${pct>1?`<div class="prog"><i style="width:${pct.toFixed(1)}%"></i></div>`:''}<div class="lk">${links}</div></div>
+      <button class="chk" type="button" aria-label="Mark watched" aria-pressed="${dn}">${dn?'✓':''}</button></li>`;
+  }).join(''):`<li class="empty">Nothing matches.</li>`;
+  $('out').classList.add('on');
+}
+
+/* ---------- player ---------- */
+const vid=$('vid');
+function playItem(v,it,autostart){
+  playing={v,it};
+  const pl=$('player');pl.classList.add('on');$('ptoast').classList.remove('on');
+  $('ptitle').innerHTML=`${esc(it.title)}<small>${esc(v.title)}${it.h&&it.h.tag?' · '+esc(it.h.tag):''}</small>`;
+  vid.src=it.play;vid.playbackRate=+$('speed').value;
+  vid.dataset.resume='1';
+  if(autostart!==false){const pr=vid.play();if(pr&&pr.catch)pr.catch(()=>{})}
+  try{window.scrollTo({top:pl.getBoundingClientRect().top+window.scrollY-8,behavior:'smooth'})}catch(e){}
+  render();
+}
+vid.addEventListener('loadedmetadata',()=>{
+  if(!playing||vid.dataset.resume!=='1')return;vid.dataset.resume='';
+  const pos=store.get(posKey(playing.it.play),null);
+  if(pos&&pos.t>10&&pos.t<vid.duration-30)vid.currentTime=pos.t;
+});
+let lastSave=0;
+function savePos(force){
+  if(!playing||!vid.duration)return;
+  const now=Date.now();if(!force&&now-lastSave<5000)return;lastSave=now;
+  store.set(posKey(playing.it.play),{t:vid.currentTime,at:now});queueSync();
+  if(vid.currentTime/vid.duration>0.92&&!getW(playing.v.p).has(playing.it.key)){setW(playing.v.p,playing.it.key,true);if(view===playing.v)render()}
+}
+vid.addEventListener('timeupdate',()=>savePos(false));
+vid.addEventListener('pause',()=>savePos(true));
+vid.addEventListener('ended',()=>{
+  if(!playing)return;
+  setW(playing.v.p,playing.it.key,true);store.set(posKey(playing.it.play),{t:0,at:Date.now()});
+  if(view===playing.v)render();
+  if($('auto').checked)step(1,true);
+});
+$('speed').addEventListener('change',()=>{vid.playbackRate=+$('speed').value});
+$('prev').addEventListener('click',()=>step(-1,true));
+$('nextBtn').addEventListener('click',()=>step(1,true));
+async function step(dir,auto){
+  if(!playing)return;
+  const list=viewOrder(playing.v),i=list.findIndex(x=>x.key===playing.it.key),nx=list[i+dir];
+  if(nx){playItem(playing.v,nx,auto);return}
+  if(dir>0&&parentView&&playing.v.kind==='item')await nextPost(auto);
+}
+async function nextPost(auto){
+  const pv=parentView,w=getW(pv.p),list=viewOrder(pv);
+  const cur=list.findIndex(x=>x.key===playing.v.p.id);
+  const nx=list.slice(cur+1).find(x=>!isDone(pv,x,w));
+  if(!nx){toast('That was the last one in this list.');return}
+  toast(`Loading next: ${nx.title}…`);
+  const v=await load({kind:'item',id:nx.key},{child:true});
+  if(v)startPost(v,auto);else if(pending)pending.autoplay=true;
+}
+function startPost(v,auto){
+  const w=getW(v.p),list=viewOrder(v),it=list.find(x=>!w.has(x.key))||list[0];
+  if(it)playItem(v,it,auto);
+}
+function toast(t){const e=$('ptoast');e.innerHTML=esc(t);e.classList.add('on');setTimeout(()=>e.classList.remove('on'),5000)}
+
+/* ---------- sync (via the worker's KV) ---------- */
+let syncT=null;
+function queueSync(){clearTimeout(syncT);syncT=setTimeout(sync,4000)}
+function collect(){
+  const o={w:{},pos:{}};
+  for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
+    if(k.startsWith('ivs:w:'))o.w[k]=getWmapRaw(k);else if(k.startsWith('ivs:pos:'))o.pos[k]=store.get(k,null)}
+  return o;
+}
+function getWmapRaw(k){const v=store.get(k,{});if(Array.isArray(v)){const o={};v.forEach(x=>o[x]=1);return o}return v}
+function merge(remote){
+  for(const [k,m] of Object.entries(remote.w||{})){const l=getWmapRaw(k);let ch=false;
+    for(const [ik,t] of Object.entries(m)){if(Math.abs(t)>Math.abs(l[ik]||0)){l[ik]=t;ch=true}}if(ch)store.set(k,l)}
+  for(const [k,p] of Object.entries(remote.pos||{})){const l=store.get(k,null);if(p&&(!l||p.at>l.at))store.set(k,p)}
+}
+async function sync(){
+  const w=worker(),code=store.get('ivs:sync','');
+  if(!w||!code)return;
+  try{
+    const r=await fetch(`${w}/sync/${encodeURIComponent(code)}`);
+    if(r.ok)merge(await r.json());
+    const body=JSON.stringify(collect());
+    const p=await fetch(`${w}/sync/${encodeURIComponent(code)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body});
+    $('syncStat').textContent=p.ok?'Synced '+new Date().toLocaleTimeString():'Sync failed ('+p.status+')';
+    if(view)render();
+  }catch(e){$('syncStat').textContent='Sync failed — check the worker URL.'}
+}
+
+/* ---------- recent ---------- */
+function addRecent(p){
+  const r=store.get('ivs:recent',[]).filter(x=>ckey(x.p)!==ckey(p));
+  r.unshift({p,label:p.kind==='item'?p.id:p.id.replace(/^collection:/,'')});store.set('ivs:recent',r.slice(0,6));drawRecent();
+}
+function drawRecent(){$('recent').innerHTML=store.get('ivs:recent',[]).map((x,i)=>`<button type="button" data-recent="${i}">${esc(x.label)}</button>`).join('')}
+
+/* ---------- events ---------- */
+$('f').addEventListener('submit',e=>{e.preventDefault();load($('url').value)});
+$('recent').addEventListener('click',e=>{const b=e.target.closest('[data-recent]');if(!b)return;const x=store.get('ivs:recent',[])[+b.dataset.recent];if(x){$('url').value=x.p.kind==='search'?x.p.id:details(x.p.id);load(x.p)}});
+$('usePaste').addEventListener('click',()=>{
+  const t=$('json').value.trim();
+  if(!t){status('Paste the copied text first.',true);return}
+  let d;try{d=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))}catch(e){status('That text didn\u2019t read as archive data — make sure you selected all of it.',true);return}
+  const v=accept(d,pending?pending.p:{kind:'item',id:d.metadata?.identifier||'pasted'},pending&&pending.child);
+  if(v&&pending&&pending.autoplay)startPost(v,false);
+});
+$('pasteBtn').addEventListener('click',async()=>{try{$('json').value=await navigator.clipboard.readText()}catch(e){status('Long-press the box and choose Paste instead.')}});
+$('closePaste').addEventListener('click',closePaste);$('shade').addEventListener('click',closePaste);
+$('sort').addEventListener('change',render);
+$('show').addEventListener('change',()=>{store.set('ivs:show:'+ckey(view.p),$('show').value);render()});
+$('rev').addEventListener('click',()=>{const b=$('rev');b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')==='true'?'false':'true');render()});
+$('q').addEventListener('input',render);
+$('hideW').addEventListener('change',render);
+$('back').addEventListener('click',()=>{if(parentView){const pv=parentView;parentView=null;show(pv,false)}});
+$('out').addEventListener('click',async e=>{
+  if(e.target.id==='refresh'){load(view.p,{refresh:true,child:!!parentView});return}
+  const o=e.target.closest('[data-open]');
+  if(o){const auto=!!o.dataset.autoplay;o.textContent='Opening…';
+    const v=await load({kind:'item',id:o.dataset.open},{child:true});
+    if(!v&&pending)pending.autoplay=auto;
+    if(v&&auto)startPost(v,true);return}
+  const pl=e.target.closest('[data-play]');
+  if(pl){const it=view.items.find(i=>i.key===pl.dataset.play);if(it)playItem(view,it,true);return}
+  const b=e.target.closest('.chk');if(!b||!view)return;
+  const k=b.closest('.it').dataset.k,w=getW(view.p),it=view.items.find(i=>i.key===k);
+  if(isDone(view,it,w)){setW(view.p,k,false);if(it.post){const iv=store.get('ivs:d:item:'+k,null);if(iv)iv.items.forEach(x=>setW({kind:'item',id:k},x.key,false))}}
+  else setW(view.p,k,true);
+  render();
+});
+$('workerUrl').value=store.get('ivs:worker','')||DEFAULT_WORKER;$('syncCode').value=store.get('ivs:sync','');
+$('saveSet').addEventListener('click',()=>{
+  const code=$('syncCode').value.trim().toLowerCase();
+  if(code&&!/^[a-z0-9-]{6,64}$/.test(code)){$('syncStat').textContent='Sync code: 6–64 lowercase letters, numbers or dashes.';return}
+  store.set('ivs:worker',$('workerUrl').value.trim());store.set('ivs:sync',code);$('syncStat').textContent='Saved.';sync();
+});
+$('syncNow').addEventListener('click',sync);
+$('clearAll').addEventListener('click',()=>{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k.startsWith('ivs:d:'))store.del(k)}$('syncStat').textContent='Saved lists cleared (watched marks kept).'});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')savePos(true);else sync()});
+drawRecent();sync();
+const r0=store.get('ivs:recent',[])[0];if(r0){$('url').value=r0.p.kind==='search'?r0.p.id:details(r0.p.id);load(r0.p)}
+}
+</script>
+</body>
+</html>
